@@ -1,0 +1,4 @@
+universe
+run/
+*.sav
+*.o

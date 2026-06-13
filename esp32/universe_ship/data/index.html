@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Boardcomputer</title>
+<style>
+:root{
+  --void:#070a10; --deep:#0c111a; --panel:#121925; --panel2:#0f1520;
+  --line:#1f2a3a; --line2:#2c3b50;
+  --ink:#c8d4e2; --dim:#6b7a8f; --faint:#45525f;
+  --amber:#f0a84a; --amber-dk:#7a5523; --cyan:#5cc2c8;
+  --warn:#d8634a; --ok:#7fb069; --hull:#c98b5a;
+  --mono:"SF Mono",ui-monospace,"DejaVu Sans Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--void)}
+body{
+  font-family:var(--mono); color:var(--ink); background:
+    radial-gradient(ellipse 120% 80% at 50% -10%, #101826 0%, var(--void) 70%);
+  min-height:100vh; max-width:480px; margin:0 auto;
+  -webkit-font-smoothing:antialiased; padding-bottom:64px;
+}
+/* ---- Kopfzeile: Schiffsname + Ort als "Boardcomputer-Header" ---- */
+header{
+  padding:14px 16px 12px; border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg,var(--deep),transparent);
+}
+.brand{ display:flex; align-items:baseline; gap:10px; }
+.brand .tag{ font-size:.62rem; letter-spacing:.32em; color:var(--amber);
+  text-transform:uppercase; }
+.brand h1{ font-size:1.15rem; font-weight:600; letter-spacing:.04em; }
+.locline{ margin-top:6px; font-size:.78rem; color:var(--dim); display:flex;
+  align-items:center; gap:7px; }
+.locline .dot{ width:6px; height:6px; border-radius:50%; background:var(--ok);
+  box-shadow:0 0 6px var(--ok); flex:none; }
+.locline .dot.travel{ background:var(--amber); box-shadow:0 0 6px var(--amber);
+  animation:pulse 1.4s infinite; }
+.locline b{ color:var(--ink); font-weight:600; }
+@keyframes pulse{ 0%,100%{opacity:1} 50%{opacity:.4} }
+
+/* ---- Vitalwerte als kompakte Messreihe ---- */
+.vitals{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:1px;
+  background:var(--line); border-bottom:1px solid var(--line); }
+.vital{ background:var(--deep); padding:9px 11px; }
+.vital .k{ font-size:.6rem; letter-spacing:.2em; color:var(--faint);
+  text-transform:uppercase; }
+.vital .v{ font-size:1.05rem; margin-top:2px; font-variant-numeric:tabular-nums; }
+.vital .v small{ font-size:.7rem; color:var(--dim); }
+.vital .track{ height:3px; margin-top:6px; background:#0a0e14; border-radius:2px;
+  overflow:hidden; }
+.vital .track i{ display:block; height:100%; transition:width .6s ease; }
+.vital.e i{ background:var(--cyan) } .vital.h i{ background:var(--hull) }
+.vital.c i{ background:var(--amber) }
+.vital.low .v{ color:var(--warn) } .vital.low i{ background:var(--warn)!important }
+
+/* ---- Aktivitätsbanner ---- */
+#actbar{ display:none; margin:12px 16px 0; padding:10px 12px;
+  background:var(--panel); border:1px solid var(--line2); border-radius:8px;
+  border-left:3px solid var(--amber); }
+#actbar .top{ display:flex; justify-content:space-between; font-size:.8rem; }
+#actbar .top .t{ color:var(--amber) }
+#actbar .top .r{ color:var(--dim); font-variant-numeric:tabular-nums }
+#actbar .track{ height:4px; margin-top:8px; background:#0a0e14; border-radius:2px; overflow:hidden }
+#actbar .track i{ display:block; height:100%; background:var(--amber);
+  transition:width .9s linear }
+
+/* ---- Statuszeile (Antworten) ---- */
+#status{ margin:12px 16px 0; padding:9px 12px; font-size:.82rem;
+  color:var(--ink); background:var(--panel2); border:1px solid var(--line);
+  border-radius:7px; min-height:2.3em; }
+#status.err{ border-color:var(--warn); color:#f0a88f }
+
+/* ---- Tabs ---- */
+nav{ position:fixed; bottom:0; left:0; right:0; max-width:480px; margin:0 auto;
+  display:grid; grid-template-columns:repeat(5,1fr); background:var(--deep);
+  border-top:1px solid var(--line); z-index:10; }
+nav button{ background:none; border:none; color:var(--dim); font-family:var(--mono);
+  padding:11px 2px 9px; font-size:.62rem; letter-spacing:.08em; cursor:pointer;
+  display:flex; flex-direction:column; align-items:center; gap:4px;
+  text-transform:uppercase; border-top:2px solid transparent; }
+nav button svg{ width:19px; height:19px; stroke:currentColor; fill:none;
+  stroke-width:1.6 }
+nav button.active{ color:var(--amber); border-top-color:var(--amber) }
+nav button:focus-visible{ outline:2px solid var(--cyan); outline-offset:-2px }
+
+/* ---- Views ---- */
+main{ padding:0 16px }
+.view{ display:none; padding-top:14px } .view.active{ display:block }
+h2{ font-size:.66rem; letter-spacing:.26em; color:var(--dim);
+  text-transform:uppercase; margin:18px 0 9px; font-weight:600; }
+h2:first-child{ margin-top:4px }
+
+/* Systemansicht */
+#orbit{ width:100%; height:auto; display:block; border-radius:10px;
+  background:radial-gradient(ellipse at center, #0d1320, var(--void));
+  border:1px solid var(--line); }
+.sysname{ text-align:center; margin:10px 0 2px; font-size:.95rem }
+.sysname small{ color:var(--dim); font-size:.7rem; letter-spacing:.15em;
+  display:block; margin-top:2px; text-transform:uppercase }
+
+/* Körper-/Listen-Karten */
+.body{ background:var(--panel); border:1px solid var(--line); border-radius:8px;
+  padding:11px 12px; margin-bottom:8px; }
+.body.sel{ border-color:var(--amber); }
+.body .hd{ display:flex; align-items:center; gap:9px; }
+.body .glyph{ width:13px; height:13px; border-radius:50%; flex:none }
+.body .nm{ font-size:.9rem; flex:1 }
+.body .ty{ font-size:.62rem; color:var(--dim); letter-spacing:.12em;
+  text-transform:uppercase }
+.deposit{ display:flex; align-items:center; gap:8px; margin-top:9px;
+  font-size:.78rem; }
+.deposit .dn{ width:74px; color:var(--dim) }
+.deposit .fillbar{ flex:1; height:6px; background:#0a0e14; border-radius:3px;
+  overflow:hidden }
+.deposit .fillbar i{ display:block; height:100%; background:var(--amber) }
+.deposit .rt{ font-size:.62rem; color:var(--faint); width:48px; text-align:right }
+.unscanned{ color:var(--dim); font-size:.76rem; margin-top:7px;
+  font-style:italic }
+
+/* Buttons */
+.btn{ font-family:var(--mono); font-size:.78rem; padding:7px 12px;
+  background:var(--panel2); color:var(--ink); border:1px solid var(--line2);
+  border-radius:6px; cursor:pointer; letter-spacing:.04em; }
+.btn:hover:not(:disabled){ border-color:var(--amber); color:var(--amber) }
+.btn:disabled{ opacity:.32; cursor:not-allowed }
+.btn:focus-visible{ outline:2px solid var(--cyan); outline-offset:1px }
+.btn.amber{ border-color:var(--amber-dk); color:var(--amber) }
+.btnrow{ display:flex; flex-wrap:wrap; gap:6px; margin-top:10px }
+
+/* Reiseziel-Zeile */
+.dest{ display:flex; align-items:center; gap:10px; padding:10px 12px;
+  background:var(--panel); border:1px solid var(--line); border-radius:8px;
+  margin-bottom:7px; }
+.dest .info{ flex:1 }
+.dest .dn{ font-size:.88rem } .dest .meta{ font-size:.66rem; color:var(--dim);
+  margin-top:3px; letter-spacing:.05em }
+
+/* Fracht / Geräte */
+.row{ display:flex; align-items:center; gap:10px; padding:10px 12px;
+  background:var(--panel); border:1px solid var(--line); border-radius:8px;
+  margin-bottom:7px; }
+.row .main{ flex:1 } .row .nm{ font-size:.88rem }
+.row .sub{ font-size:.66rem; color:var(--dim); margin-top:3px }
+.row .amt{ font-size:1rem; font-variant-numeric:tabular-nums; color:var(--amber) }
+.stepper{ display:flex; align-items:center; gap:6px }
+.stepper button{ width:26px; height:26px; border-radius:5px;
+  background:var(--panel2); border:1px solid var(--line2); color:var(--ink);
+  cursor:pointer; font-size:1rem; line-height:1 }
+.stepper input{ width:42px; text-align:center; background:#0a0e14;
+  border:1px solid var(--line); color:var(--ink); border-radius:5px;
+  padding:4px; font-family:var(--mono) }
+.lvl{ display:inline-flex; gap:2px; margin-top:5px }
+.lvl span{ width:14px; height:4px; border-radius:1px; background:var(--line2) }
+.lvl span.on{ background:var(--amber) }
+.cost{ font-size:.66rem; color:var(--dim); margin-top:4px }
+.cost.bad{ color:var(--warn) }
+
+/* Log */
+.logitem{ font-size:.76rem; color:var(--dim); padding:7px 0;
+  border-bottom:1px solid var(--line); display:flex; gap:10px }
+.logitem:first-child{ color:var(--ink) }
+.logitem .tm{ color:var(--faint); flex:none; font-size:.66rem; padding-top:1px }
+
+.explore{ font-size:.66rem; color:var(--faint); text-align:center;
+  margin:16px 0 4px; letter-spacing:.1em }
+.empty{ color:var(--faint); font-size:.8rem; text-align:center; padding:24px 0;
+  font-style:italic }
+
+/* Setup */
+#setup{ position:fixed; inset:0; background:var(--void); z-index:50;
+  display:none; flex-direction:column; align-items:center; justify-content:center;
+  padding:30px; max-width:480px; margin:0 auto; }
+#setup.show{ display:flex }
+#setup .tag{ color:var(--amber); letter-spacing:.3em; font-size:.66rem;
+  text-transform:uppercase }
+#setup h2{ font-size:1.3rem; color:var(--ink); margin:10px 0 6px; letter-spacing:0 }
+#setup p{ color:var(--dim); font-size:.84rem; text-align:center; margin-bottom:22px;
+  line-height:1.5; max-width:300px }
+#setup input{ width:100%; max-width:280px; background:var(--panel);
+  border:1px solid var(--line2); border-radius:8px; padding:12px;
+  color:var(--ink); font-family:var(--mono); font-size:1rem; text-align:center }
+#setup .btn{ margin-top:16px; padding:11px 28px; font-size:.9rem }
+
+@media (prefers-reduced-motion:reduce){ *{animation:none!important;transition:none!important} }
+</style>
+</head>
+<body>
+
+<div id="setup">
+  <div class="tag">Erstkalibrierung</div>
+  <h2>Schiff benennen</h2>
+  <p>Dein Mutterschiff erwacht über einem fremden Stern. Wie soll es heißen?</p>
+  <input id="setupName" maxlength="19" placeholder="z. B. Nomad" autocomplete="off">
+  <button class="btn amber" onclick="doSetup()">Antrieb zünden</button>
+</div>
+
+<header>
+  <div class="brand"><span class="tag">Boardcomputer</span><h1 id="shipName">—</h1></div>
+  <div class="locline"><span class="dot" id="locDot"></span><span id="locText">Initialisiere…</span></div>
+</header>
+
+<div class="vitals">
+  <div class="vital e" id="vE"><div class="k">Energie</div><div class="v">—</div><div class="track"><i></i></div></div>
+  <div class="vital h" id="vH"><div class="k">Hülle</div><div class="v">—</div><div class="track"><i></i></div></div>
+  <div class="vital c" id="vC"><div class="k">Fracht</div><div class="v">—</div><div class="track"><i></i></div></div>
+</div>
+
+<div id="actbar">
+  <div class="top"><span class="t" id="actLabel"></span><span class="r" id="actTime"></span></div>
+  <div class="track"><i id="actFill"></i></div>
+</div>
+
+<div id="status"></div>
+
+<main>
+  <!-- NAVIGATION / SYSTEM -->
+  <section class="view active" id="v-nav">
+    <div class="sysname" id="sysName">—</div>
+    <svg id="orbit" viewBox="0 0 380 360" role="img" aria-label="Systemkarte"></svg>
+    <div id="bodyList"></div>
+    <h2>Reiseziele</h2>
+    <div id="destList"></div>
+    <div class="explore" id="exploreNav"></div>
+  </section>
+
+  <!-- FRACHT & REAKTOR -->
+  <section class="view" id="v-cargo">
+    <h2>Frachtraum</h2>
+    <div id="cargoList"></div>
+    <h2>Reaktor — Umwandlung in Energie</h2>
+    <div id="convertList"></div>
+  </section>
+
+  <!-- SCHIFF / AUSBAU -->
+  <section class="view" id="v-ship">
+    <h2>Geräte &amp; Ausbau</h2>
+    <div id="devList"></div>
+  </section>
+
+  <!-- LOGBUCH -->
+  <section class="view" id="v-log">
+    <h2>Logbuch</h2>
+    <div id="logList"></div>
+  </section>
+</main>
+
+<nav>
+  <button class="active" data-view="nav" aria-label="Navigation">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>System</button>
+  <button data-view="cargo" aria-label="Fracht">
+    <svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg>Fracht</button>
+  <button data-view="ship" aria-label="Schiff">
+    <svg viewBox="0 0 24 24"><path d="M12 3l3 6 6 1-4.5 4 1 6L12 17l-5.5 3 1-6L4 10l6-1z"/></svg>Ausbau</button>
+  <button data-view="log" aria-label="Logbuch">
+    <svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>Log</button>
+  <button data-view="map" aria-label="Universum" onclick="openMap()">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="9" ry="3.5"/><path d="M12 3v18"/></svg>Karte</button>
+</nav>
+
+<script>
+"use strict";
+/* =================== KONFIG =================== */
+const MOCK = false;          // true = ohne Backend testen
+const POLL_MS = 2000;
+const MAP_URL = "/map.html"; // Weltkarte (separat gehostet/ausgeliefert)
+
+/* =================== STATE =================== */
+const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s);
+let ship=null, system=null, dests=null;
+let countdowns={act:0};
+let selBody=null;
+
+const TYPE_COLOR={rocky:'#b08b6a',gas_giant:'#c9a878',ice:'#9fc4d6',
+  volcanic:'#c9603f',barren:'#8a8275',star:'#f4d06a'};
+const STAR_COLOR={red_dwarf:'#d98a5a',yellow_dwarf:'#f4d06a',
+  blue_giant:'#9db8ff',white_dwarf:'#e8eef7'};
+const STATUS_DE={orbit_star:'im Sternorbit',orbit_planet:'im Orbit von',
+  traveling:'im Flug',deep_space:'im tiefen Raum',docked:'angedockt'};
+
+/* =================== API =================== */
+async function api(path,opts){
+  if(MOCK) return mockApi(path,opts);
+  const r=await fetch(path,opts);
+  return r.json();
+}
+async function cmd(obj){
+  const r=await api("/api/command",{method:"POST",
+    headers:{"Content-Type":"application/json"},body:JSON.stringify(obj)});
+  if(r.ship){ ship=r.ship.ship||r.ship; applyShip(); }
+  setStatus(r.msg, !r.ok);
+  await refreshContext();
+}
+async function poll(){
+  try{
+    const r=await api("/api/ship"); ship=r.ship||r;
+    if(!ship.name){ $("#setup").classList.add("show"); return; }
+    $("#setup").classList.remove("show");
+    applyShip();
+    await refreshContext();
+    if($("#status").classList.contains("err")) setStatus("");
+  }catch(e){ setStatus("Keine Verbindung zum Boardcomputer.",true); }
+}
+async function refreshContext(){
+  try{
+    const s=await api("/api/system/current"); if(s&&s.system) system=s;
+    const d=await api("/api/galaxy/systems"); dests=(d&&d.systems)||[];
+    renderNav();
+  }catch(e){ /* Kontext optional; Hauptzustand steht bereits */ }
+}
+
+/* =================== ANWENDEN / RENDERN =================== */
+function setStatus(m,err){ const e=$("#status"); e.textContent=m||"";
+  e.classList.toggle("err",!!err); }
+
+function bar(id,val,max,lowFrac){
+  const pct=max?Math.max(0,Math.min(100,100*val/max)):0;
+  const el=$(id); el.querySelector("i").style.width=pct+"%";
+  el.classList.toggle("low",val/max<=lowFrac);
+}
+function fmt(sec){ sec=Math.max(0,Math.round(sec));
+  const m=Math.floor(sec/60),s=sec%60; return m+":"+String(s).padStart(2,"0"); }
+
+function applyShip(){
+  const s=ship;
+  $("#shipName").textContent=s.name;
+  // Ort
+  const L=s.location, dot=$("#locDot");
+  let txt;
+  if(L.status==="traveling" && s.travel){
+    txt=`Unterwegs nach <b>${s.travel.toName}</b>`;
+    dot.className="dot travel";
+  }else if(L.status==="orbit_planet"){
+    txt=`${STATUS_DE[L.status]} <b>${L.bodyName}</b> · ${L.systemName}`;
+    dot.className="dot";
+  }else{
+    txt=`${STATUS_DE[L.status]||""} · <b>${L.systemName||L.galaxyName}</b>`;
+    dot.className="dot";
+  }
+  $("#locText").innerHTML=txt;
+  // Vitals
+  const v=s.vitals, c=s.cargo;
+  $("#vE .v").innerHTML=`${v.energy}<small>/${v.energyMax}</small>`;
+  $("#vH .v").innerHTML=`${v.hull}<small>/${v.hullMax}</small>`;
+  $("#vC .v").innerHTML=`${c.used}<small>/${c.capacity}</small>`;
+  bar("#vE",v.energy,v.energyMax,0.15);
+  bar("#vH",v.hull,v.hullMax,0.2);
+  bar("#vC",c.used,c.capacity,1.1); // Fracht "low" nie rot; voll = amber bleibt
+  // Aktivität
+  const a=s.activity, ab=$("#actbar");
+  if(a && a.type!=="idle"){
+    ab.style.display="block";
+    $("#actLabel").textContent=a.label||a.type;
+    countdowns.act=a.remainingSeconds;
+    $("#actTime").textContent=fmt(a.remainingSeconds);
+    const p=a.totalSeconds?100*(1-a.remainingSeconds/a.totalSeconds):0;
+    $("#actFill").style.width=p+"%";
+  }else ab.style.display="none";
+  renderCargo(); renderDevices(); renderLog();
+}
+
+/* ---- Navigation / orbitale Systemansicht ---- */
+function renderNav(){
+  if(!system){ return; }
+  $("#sysName").innerHTML=`${system.system.name}<small>${(system.system.starType||'').replace('_',' ')}</small>`;
+  drawOrbit();
+  renderBodies();
+  renderDests();
+  if(ship&&ship.exploration)
+    $("#exploreNav").textContent=
+      `Galaxie zu ${ship.exploration.galaxyPct.toFixed(1)} % erkundet · Universum ${ship.exploration.universePct.toFixed(1)} %`;
+}
+
+function drawOrbit(){
+  const W=380,H=360,cx=W/2,cy=H/2-6;
+  const bodies=system.bodies, planets=bodies.filter(b=>b.type!=="star");
+  const star=bodies.find(b=>b.type==="star")||bodies[0];
+  const n=planets.length, rMin=52, rMax=Math.min(130,52+n*20);
+  const sc=STAR_COLOR[system.system.starType]||'#f4d06a';
+  const curBody = ship ? ship.location.bodyName : null;
+  let g=`<defs>
+    <radialGradient id="sg"><stop offset="0%" stop-color="#fff7e0"/>
+      <stop offset="35%" stop-color="${sc}"/><stop offset="100%" stop-color="${sc}00"/></radialGradient>
+    <radialGradient id="hl"><stop offset="0%" stop-color="${sc}" stop-opacity=".5"/>
+      <stop offset="100%" stop-color="${sc}" stop-opacity="0"/></radialGradient>
+  </defs>`;
+  // Bahnen
+  planets.forEach((p,i)=>{
+    const r=rMin+(rMax-rMin)*(n>1?i/(n-1):0);
+    g+=`<circle cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="none" stroke="#1a2433" stroke-width="1"/>`;
+  });
+  // Stern
+  g+=`<circle cx="${cx}" cy="${cy}" r="40" fill="url(#sg)"/>`;
+  g+=`<circle cx="${cx}" cy="${cy}" r="15" fill="${sc}"/>`;
+  g+=`<circle cx="${cx}" cy="${cy}" r="15" fill="url(#hl)"/>`;
+  // Planeten
+  planets.forEach((p,i)=>{
+    const r=rMin+(rMax-rMin)*(n>1?i/(n-1):0);
+    const ang=(40+i*99.5)*Math.PI/180;
+    const px=cx+r*Math.cos(ang), py=cy+r*Math.sin(ang);
+    const col=TYPE_COLOR[p.type]||'#888';
+    const rad=p.type==="gas_giant"?9:6;
+    const isCur = p.name===curBody;
+    if(isCur) g+=`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${rad+6}" fill="none" stroke="var(--amber)" stroke-width="1.2"/>`;
+    g+=`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${rad}" fill="${col}" stroke="#070a10" stroke-width="2"/>`;
+    if(!p.scanned)
+      g+=`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${rad+3.5}" fill="none" stroke="#39465a" stroke-width="1" stroke-dasharray="2 3"/>`;
+    const right=px>=cx;
+    let lx=px+(right?1:-1)*(rad+5);
+    let anchor=right?'start':'end';
+    // gegen Abschneiden: zu weit außen -> Label nach innen klappen
+    if(right && lx>300){ lx=px-(rad+5); anchor='end'; }
+    if(!right && lx<80){ lx=px+(rad+5); anchor='start'; }
+    g+=`<text x="${lx.toFixed(1)}" y="${(py+3).toFixed(1)}" fill="${p.scanned?'#aeb9c7':'#586475'}" font-size="9" font-family="var(--mono)" text-anchor="${anchor}">${shortName(p.name)}</text>`;
+  });
+  $("#orbit").innerHTML=g;
+}
+function shortName(n){ return n.length>14?n.slice(0,13)+"…":n; }
+
+function bodyGlyph(type){ return `<span class="glyph" style="background:${TYPE_COLOR[type]||'#888'}"></span>`; }
+
+function renderBodies(){
+  const cont=$("#bodyList"); cont.innerHTML="";
+  const busy = ship && ship.activity && ship.activity.type!=="idle";
+  system.bodies.forEach(b=>{
+    const isStar=b.type==="star";
+    const div=document.createElement("div"); div.className="body";
+    if(ship && ship.location.bodyName===b.name) div.classList.add("sel");
+    let h=`<div class="hd">${bodyGlyph(b.type)}<span class="nm">${b.name}</span><span class="ty">${b.type.replace('_',' ')}</span></div>`;
+    if(isStar){
+      h+=`<div class="btnrow"><button class="btn" ${busy?'disabled':''} onclick="cmd({action:'scoop',target:'${b.id}'})">Wasserstoff scoopen</button></div>`;
+    }else if(!b.scanned){
+      h+=`<div class="unscanned">Unerforscht — Scan erforderlich.</div>`;
+      h+=`<div class="btnrow"><button class="btn amber" ${busy?'disabled':''} onclick="cmd({action:'scan',target:'${b.id}'})">Scannen</button></div>`;
+    }else{
+      const deps=b.deposits||[];
+      if(!deps.length) h+=`<div class="unscanned">Keine abbaubaren Vorkommen.</div>`;
+      deps.forEach(d=>{
+        h+=`<div class="deposit"><span class="dn">${d.name}</span>
+          <span class="fillbar"><i style="width:${Math.round(d.fill*100)}%"></i></span>
+          <span class="rt">${d.rate}</span></div>`;
+      });
+      const cargoFull = ship && ship.cargo.used>=ship.cargo.capacity;
+      h+=`<div class="btnrow">`;
+      deps.forEach(d=>{ h+=`<button class="btn" ${busy||cargoFull?'disabled':''} onclick="cmd({action:'mine',target:'${b.id}',resource:'${d.id}'})">${d.name} fördern</button>`; });
+      if(b.scoopable) h+=`<button class="btn" ${busy?'disabled':''} onclick="cmd({action:'scoop',target:'${b.id}'})">Wasserstoff</button>`;
+      h+=`</div>`;
+    }
+    div.innerHTML=h; cont.appendChild(div);
+  });
+}
+
+function renderDests(){
+  const cont=$("#destList"); cont.innerHTML="";
+  const busy = ship && ship.activity && ship.activity.type!=="idle";
+  if(!dests||!dests.length){ cont.innerHTML='<div class="empty">Keine weiteren Systeme in Reichweite.</div>'; return; }
+  dests.forEach(d=>{
+    const enough = ship && ship.vitals.energy>=d.energyCost;
+    const div=document.createElement("div"); div.className="dest";
+    div.innerHTML=`<div class="info"><div class="dn">${d.name}</div>
+      <div class="meta">${d.distance} · ${fmt(d.etaSeconds)} · Energie ${d.energyCost}</div></div>
+      <button class="btn ${enough?'amber':''}" ${busy||!enough?'disabled':''}
+        onclick="cmd({action:'travel',target:'${d.id}'})">${enough?'Reisen':'zu wenig E'}</button>`;
+    cont.appendChild(div);
+  });
+}
+
+/* ---- Fracht & Reaktor ---- */
+function renderCargo(){
+  const items=ship.cargo.items||[];
+  const cont=$("#cargoList"); cont.innerHTML="";
+  if(!items.length){ cont.innerHTML='<div class="empty">Frachtraum leer. Scanne und fördere Vorkommen.</div>'; }
+  items.forEach(it=>{
+    const div=document.createElement("div"); div.className="row";
+    div.innerHTML=`<div class="main"><div class="nm">${it.name}</div></div><div class="amt">${it.amount}</div>`;
+    cont.appendChild(div);
+  });
+  // Umwandeln
+  const conv=$("#convertList"); conv.innerHTML="";
+  if(!items.length){ conv.innerHTML='<div class="empty">Nichts zum Umwandeln an Bord.</div>'; return; }
+  items.forEach(it=>{
+    const div=document.createElement("div"); div.className="row";
+    div.innerHTML=`<div class="main"><div class="nm">${it.name}</div>
+      <div class="sub">verfügbar: ${it.amount}</div></div>
+      <div class="stepper">
+        <button onclick="stepConv('${it.id}',-5)">−</button>
+        <input id="cv_${it.id}" value="${Math.min(10,it.amount)}" readonly>
+        <button onclick="stepConv('${it.id}',5,${it.amount})">+</button>
+        <button class="btn amber" style="margin-left:6px" onclick="doConvert('${it.id}')">⚡</button>
+      </div>`;
+    conv.appendChild(div);
+  });
+}
+function stepConv(id,delta,max){
+  const inp=$("#cv_"+id); let v=parseInt(inp.value||"0")+delta;
+  v=Math.max(0,v); if(max!=null) v=Math.min(v,Math.floor(max)); inp.value=v;
+}
+function doConvert(id){ const v=parseInt($("#cv_"+id).value||"0");
+  if(v>0) cmd({action:'convert',resource:id,amount:v}); }
+
+/* ---- Geräte / Ausbau ---- */
+function renderDevices(){
+  const cont=$("#devList"); cont.innerHTML="";
+  const cargo={}; (ship.cargo.items||[]).forEach(i=>cargo[i.id]=i.amount);
+  ship.devices.forEach(d=>{
+    const max=!d.nextCost||!d.nextCost.length;
+    let costTxt, affordable=true;
+    if(max){ costTxt="Maximale Stufe"; }
+    else{ costTxt=d.nextCost.map(c=>{ const have=cargo[c.id]||0;
+        if(have<c.amount) affordable=false;
+        return `${c.amount} ${c.name}`; }).join(" + ");
+    }
+    let lvl=""; for(let i=0;i<5;i++) lvl+=`<span class="${i<d.level?'on':''}"></span>`;
+    const div=document.createElement("div"); div.className="row";
+    div.innerHTML=`<div class="main"><div class="nm">${d.name} <span style="color:var(--dim);font-size:.7rem">${d.effect}</span></div>
+      <div class="lvl">${lvl}</div>
+      <div class="cost ${(!max&&!affordable)?'bad':''}">${max?costTxt:'Nächste Stufe: '+costTxt}</div></div>
+      <button class="btn ${affordable&&!max?'amber':''}" ${max||!affordable?'disabled':''}
+        onclick="cmd({action:'upgrade',device:'${d.id}'})">Ausbauen</button>`;
+    cont.appendChild(div);
+  });
+}
+
+/* ---- Log ---- */
+function renderLog(){
+  const cont=$("#logList"); cont.innerHTML="";
+  (ship.log||[]).forEach(l=>{
+    const div=document.createElement("div"); div.className="logitem";
+    const d=new Date(l.t*1000);
+    const t=l.t?`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`:'';
+    div.innerHTML=`<span class="tm">${t}</span><span>${l.msg}</span>`;
+    cont.appendChild(div);
+  });
+  if(!cont.children.length) cont.innerHTML='<div class="empty">Noch keine Einträge.</div>';
+}
+
+/* =================== SETUP / NAV =================== */
+function doSetup(){ const n=$("#setupName").value.trim();
+  if(n){ cmd({action:"setup",name:n}); $("#setup").classList.remove("show"); } }
+function openMap(){ window.open(MAP_URL,"_blank"); }
+$$("nav button[data-view]").forEach(b=>b.onclick=()=>{
+  const v=b.dataset.view; if(v==="map") return;
+  $$("nav button").forEach(x=>x.classList.remove("active"));
+  b.classList.add("active");
+  $$(".view").forEach(x=>x.classList.remove("active"));
+  $("#v-"+v).classList.add("active");
+});
+
+/* =================== TICK =================== */
+setInterval(poll,POLL_MS);
+setInterval(()=>{
+  if(countdowns.act>0){ countdowns.act--; $("#actTime").textContent=fmt(countdowns.act);
+    if(ship&&ship.activity&&ship.activity.totalSeconds){
+      $("#actFill").style.width=(100*(1-countdowns.act/ship.activity.totalSeconds))+"%"; } }
+},1000);
+poll();
+
+/* =================== MOCK (Test ohne Backend) =================== */
+let _m=null;
+function mockInit(){ _m={ ship:{ id:"mock", name:"", 
+  vitals:{energy:300,energyMax:500,hull:100,hullMax:100},
+  cargo:{used:0,capacity:50,items:[]},
+  location:{status:"orbit_star",galaxyName:"Solobelenyxon",systemName:"Galiaroyr",bodyName:"Galiaroyr",bodyType:"star"},
+  travel:null, activity:{type:"idle",label:"",remainingSeconds:0,totalSeconds:0},
+  devices:[
+    {id:"reactor",name:"Reaktor",level:1,effect:"Umwandlung 45 %",nextCost:[{id:"titanium",name:"Titan",amount:12}]},
+    {id:"drive",name:"Antrieb",level:1,effect:"Reisetempo 1.00×",nextCost:[{id:"iron",name:"Eisen",amount:20}]},
+    {id:"scanner",name:"Scanner",level:1,effect:"Scandauer 30 s",nextCost:[{id:"iron",name:"Eisen",amount:16}]},
+    {id:"miner",name:"Minenlaser",level:1,effect:"Abbaurate 1.0×",nextCost:[{id:"titanium",name:"Titan",amount:10}]},
+    {id:"cargobay",name:"Frachtraum",level:1,effect:"Kapazität 50",nextCost:[{id:"iron",name:"Eisen",amount:30}]},
+    {id:"battery",name:"Energiespeicher",level:1,effect:"Maximum 500",nextCost:[{id:"iridium",name:"Iridium",amount:4}]}],
+  exploration:{galaxyPct:0,universePct:0},
+  log:[{t:Math.floor(Date.now()/1000),msg:"Systeme online. Boardcomputer bereit."}] },
+  sys:{ system:{name:"Galiaroyr",starType:"yellow_dwarf"}, bodies:[
+    {id:"0",name:"Galiaroyr",type:"star",scoopable:true,scanned:true},
+    {id:"1",name:"Thalordrausy I",type:"volcanic",scoopable:false,scanned:false},
+    {id:"2",name:"Oriannyxiabe II",type:"rocky",scoopable:false,scanned:true,deposits:[{id:"iron",name:"Eisen",fill:0.8,rate:"hoch"},{id:"titanium",name:"Titan",fill:0.5,rate:"mittel"}]},
+    {id:"3",name:"Belusolux III",type:"ice",scoopable:false,scanned:false},
+    {id:"4",name:"Vaoaurordrai IV",type:"gas_giant",scoopable:true,scanned:true,deposits:[]}]},
+  dests:[{id:"1",name:"Kaazais",distance:"nah",etaSeconds:340,energyCost:45,discovered:true},
+         {id:"2",name:"???",distance:"fern",etaSeconds:1500,energyCost:130,discovered:false}] };
+}
+function mockApi(path,opts){
+  if(!_m) mockInit();
+  return new Promise(res=>{
+    if(path==="/api/ship") return res({ship:_m.ship});
+    if(path==="/api/system/current") return res(_m.sys);
+    if(path==="/api/galaxy/systems") return res({systems:_m.dests});
+    if(path==="/api/command"){
+      const o=JSON.parse(opts.body); let ok=true,msg="";
+      const s=_m.ship;
+      if(o.action==="setup"||o.action==="rename"){ s.name=o.name; msg="Schiff benannt."; }
+      else if(o.action==="scan"){ const b=_m.sys.bodies.find(x=>x.id===o.target);
+        if(b){b.scanned=true; if(!b.deposits&&b.type!=="gas_giant")b.deposits=[{id:"iron",name:"Eisen",fill:1,rate:"hoch"},{id:"iridium",name:"Iridium",fill:0.3,rate:"niedrig"}]; msg="Scan abgeschlossen."; s.exploration.galaxyPct+=20;} }
+      else if(o.action==="mine"){ s.cargo.items=mergeItem(s.cargo.items,o.resource,18);
+        s.cargo.used=s.cargo.items.reduce((a,b)=>a+b.amount,0); msg="Gefördert: +18"; }
+      else if(o.action==="scoop"){ s.cargo.items=mergeItem(s.cargo.items,"hydrogen",24);
+        s.cargo.used=s.cargo.items.reduce((a,b)=>a+b.amount,0); msg="Wasserstoff: +24"; }
+      else if(o.action==="convert"){ const it=s.cargo.items.find(i=>i.id===o.resource);
+        if(it){it.amount-=o.amount; if(it.amount<=0)s.cargo.items=s.cargo.items.filter(i=>i.id!==o.resource);
+          s.cargo.used=s.cargo.items.reduce((a,b)=>a+b.amount,0); s.vitals.energy=Math.min(s.vitals.energyMax,s.vitals.energy+o.amount*2); msg="+Energie";} else {ok=false;msg="Nichts an Bord.";} }
+      else if(o.action==="travel"){ const d=_m.dests.find(x=>x.id===o.target);
+        if(d&&s.vitals.energy>=d.energyCost){s.vitals.energy-=d.energyCost; s.location={status:"orbit_star",galaxyName:"Solobelenyxon",systemName:d.name==="???"?"Neuland":d.name,bodyName:d.name,bodyType:"star"}; msg="Kurs gesetzt."; } else {ok=false;msg="Zu wenig Energie.";} }
+      else if(o.action==="upgrade"){ ok=false; msg="(Mock) Nicht genug Material."; }
+      s.log.unshift({t:Math.floor(Date.now()/1000),msg}); s.log=s.log.slice(0,5);
+      return res({ok,msg,ship:{ship:s}});
+    }
+    res({});
+  });
+}
+function mergeItem(items,id,amt){ const names={hydrogen:"Wasserstoff",iron:"Eisen",titanium:"Titan",iridium:"Iridium"};
+  const e=items.find(i=>i.id===id); if(e)e.amount+=amt; else items.push({id,name:names[id]||id,amount:amt}); return items; }
+</script>
+</body>
+</html>

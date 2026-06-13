@@ -1,0 +1,14 @@
+services:
+  broker:
+    image: eclipse-mosquitto:2
+    container_name: universe-broker
+    restart: unless-stopped
+    ports:
+      - "1883:1883"   # MQTT (ESPs, native Instanzen)
+      - "9001:9001"   # WebSocket (Weltkarte im Browser)
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - broker-data:/mosquitto/data
+
+volumes:
+  broker-data:
